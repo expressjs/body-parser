@@ -405,6 +405,78 @@ describe('bodyParser.json()', function () {
         req.end(body)
       })
     })
+
+    it('should not let a second parser overwrite the body with trailing bytes', async function () {
+      // Two json parsers run in a row (e.g. a global parser and a
+      // route-specific one). The decompressor ends at the first frame, so
+      // without the fix the second parser re-reads the trailing frame and
+      // overwrites the body the first parser already parsed and validated.
+      const firstParser = json()
+      const secondParser = json()
+      const first = Buffer.concat([
+        zlib.deflateSync(Buffer.from('{"a":1}')),
+        Buffer.from([0x00])
+      ])
+      const trailing = zlib.deflateSync(Buffer.from('{"a":2}'))
+      let client
+
+      const server = http.createServer(function (req, res) {
+        firstParser(req, res, function (err) {
+          if (err) { res.statusCode = err.status || 500; res.end(err.message); return }
+          const firstBody = JSON.stringify(req.body)
+          // deliver the trailing frame now that the first parser has finished
+          client.end(trailing)
+          secondParser(req, res, function (err2) {
+            if (err2) { res.statusCode = err2.status || 500; res.end(err2.message); return }
+            onFinished(req, function () {
+              res.statusCode = 200
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ first: firstBody, second: JSON.stringify(req.body) }))
+            })
+          })
+        })
+      })
+
+      try {
+        server.listen(0, '127.0.0.1')
+        await once(server, 'listening')
+
+        const response = await new Promise(function (resolve, reject) {
+          client = http.request({
+            host: '127.0.0.1',
+            port: server.address().port,
+            method: 'POST',
+            agent: false,
+            headers: {
+              'Content-Type': 'application/json',
+              'Content-Encoding': 'deflate',
+              'Content-Length': first.length + trailing.length
+            }
+          }, function (res) {
+            let body = ''
+            res.setEncoding('utf8')
+            res.on('data', function (chunk) { body += chunk })
+            res.on('error', reject)
+            res.on('end', function () { resolve({ res, body }) })
+          })
+          client.on('error', reject)
+          client.setTimeout(1000, function () {
+            client.destroy(new Error('Timed out waiting for the HTTP request to finish'))
+          })
+          client.write(first)
+        })
+
+        assert.strictEqual(response.res.statusCode, 200)
+        const parsed = JSON.parse(response.body)
+        // the first parser parsed and kept the signed first frame
+        assert.strictEqual(parsed.first, '{"a":1}')
+        // the second parser must not have re-read the trailing frame
+        assert.strictEqual(parsed.second, '{"a":1}')
+      } finally {
+        if (client) client.destroy()
+        await new Promise(function (resolve) { server.close(resolve) })
+      }
+    })
   })
 
   describe('with inflate option', function () {
