@@ -174,6 +174,9 @@ describe('normalizeOptions(options, defaultType)', () => {
       it('should lowercase a defaultCharset', () => {
         const result = normalizeOptions({ defaultCharset: 'UTF-8' }, 'application/json')
         assert.strictEqual(result.defaultCharset, 'utf-8')
+
+        const nonDefault = normalizeOptions({ defaultCharset: 'Iso-8859-1' }, 'application/json')
+        assert.strictEqual(nonDefault.defaultCharset, 'iso-8859-1')
       })
     })
   })
