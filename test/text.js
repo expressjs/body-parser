@@ -1,6 +1,7 @@
 'use strict'
 
 const { describe, it, before } = require('mocha')
+const assert = require('node:assert')
 const AsyncLocalStorage = require('node:async_hooks').AsyncLocalStorage
 const http = require('node:http')
 const request = require('supertest')
@@ -424,6 +425,35 @@ describe('bodyParser.text()', function () {
       test.set('Content-Type', 'text/plain; charset=koi8-r')
       test.write(Buffer.from('6e616d6520697320cec5d4', 'hex'))
       test.expect(200, '"name is нет"', done)
+    })
+
+    it('should decode windows-1252 bytes per the WHATWG encoding standard', function (done) {
+      const test = request(this.server).post('/')
+      test.set('Content-Type', 'text/plain; charset=windows-1252')
+      test.write(Buffer.from('808182838d9e9f', 'hex'))
+      test.expect(200)
+      test.expect(function (res) {
+        assert.strictEqual(JSON.parse(res.text), '\u20ac\u0081\u201a\u0192\u008d\u017e\u0178')
+      })
+      test.end(done)
+    })
+
+    it('should decode iso-8859-1 bytes per the WHATWG encoding standard', function (done) {
+      const test = request(this.server).post('/')
+      test.set('Content-Type', 'text/plain; charset=iso-8859-1')
+      test.write(Buffer.from('9371756f74656494', 'hex'))
+      test.expect(200, '"\u201cquoted\u201d"', done)
+    })
+
+    it('should replace unpaired surrogates when decoding utf-16le', function (done) {
+      const test = request(this.server).post('/')
+      test.set('Content-Type', 'text/plain; charset=utf-16le')
+      test.write(Buffer.from('00d800d8', 'hex'))
+      test.expect(200)
+      test.expect(function (res) {
+        assert.strictEqual(JSON.parse(res.text), '\ufffd\ufffd')
+      })
+      test.end(done)
     })
 
     it('should parse when content-length != char length', function (done) {
