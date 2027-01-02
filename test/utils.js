@@ -198,6 +198,13 @@ describe('normalizeOptions(options, defaultType)', () => {
       assert.strictEqual(result.shouldParse({ headers: { 'content-type': 'application/xml', 'content-length': '100' } }), false)
     })
 
+    it('should not throw for an empty or malformed content-type', () => {
+      const result = normalizeOptions({}, 'application/json')
+      assert.strictEqual(result.shouldParse({ headers: { 'content-type': '', 'content-length': '2' } }), false)
+      assert.strictEqual(result.shouldParse({ headers: { 'content-type': '; charset=utf-8', 'content-length': '2' } }), false)
+      assert.strictEqual(result.shouldParse({ headers: { 'content-length': '2' } }), false)
+    })
+
     it('should use function defaultType directly as the request content-type checker', () => {
       const typeFunction = (req) => req.headers['content-type'].endsWith('+json')
       const result = normalizeOptions({}, typeFunction)
