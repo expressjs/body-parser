@@ -490,6 +490,30 @@ describe('bodyParser.urlencoded()', function () {
           .expect(expectKeyCount(10000))
           .expect(200, done)
       })
+
+      it('should not count empty segments toward the limit', function (done) {
+        request(createServer({ extended: false, parameterLimit: 1 }))
+          .post('/')
+          .set('Content-Type', 'application/x-www-form-urlencoded')
+          .send('a=1&')
+          .expect(200, '{"a":"1"}', done)
+      })
+
+      it('should not drop parameters after an empty segment at the limit', function (done) {
+        request(createServer({ extended: false, parameterLimit: 2 }))
+          .post('/')
+          .set('Content-Type', 'application/x-www-form-urlencoded')
+          .send('a=1&&b=2')
+          .expect(200, '{"a":"1","b":"2"}', done)
+      })
+
+      it('should not count a body of only separators as parameters', function (done) {
+        request(createServer({ extended: false, parameterLimit: 1 }))
+          .post('/')
+          .set('Content-Type', 'application/x-www-form-urlencoded')
+          .send('&&')
+          .expect(200, '{}', done)
+      })
     })
 
     describe('with extended: true', function () {
@@ -544,6 +568,14 @@ describe('bodyParser.urlencoded()', function () {
           .send(createManyParams(10000))
           .expect(expectKeyCount(10000))
           .expect(200, done)
+      })
+
+      it('should not count empty segments toward the limit', function (done) {
+        request(createServer({ extended: true, parameterLimit: 2 }))
+          .post('/')
+          .set('Content-Type', 'application/x-www-form-urlencoded')
+          .send('&a=1&&b=2&')
+          .expect(200, '{"a":"1","b":"2"}', done)
       })
     })
   })
